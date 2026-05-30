@@ -43,6 +43,22 @@ from .const import (
     CONF_CHAT_TEMPLATE_OPTS,
     CONF_CONTENT_INJECTION_METHOD,
     CONF_CONTENT_INJECTION_METHODS,
+    CONF_HINDSIGHT_API_KEY,
+    CONF_HINDSIGHT_BANK_NAME,
+    CONF_HINDSIGHT_BUDGETS,
+    CONF_HINDSIGHT_DEFAULT_BANK_NAME,
+    CONF_HINDSIGHT_DEFAULT_MAX_TOKENS,
+    CONF_HINDSIGHT_DEFAULT_RECALL_BUDGET,
+    CONF_HINDSIGHT_DEFAULT_RECALL_TIMEOUT,
+    CONF_HINDSIGHT_DEFAULT_RETAIN_ON_TURN,
+    CONF_HINDSIGHT_HOST,
+    CONF_HINDSIGHT_MAX_TOKENS,
+    CONF_HINDSIGHT_OPTIONS,
+    CONF_HINDSIGHT_ENABLED,
+    CONF_HINDSIGHT_RECALL_BUDGET,
+    CONF_HINDSIGHT_RECALL_TIMEOUT,
+    CONF_HINDSIGHT_RECALL_TIMEOUT_MAX,
+    CONF_HINDSIGHT_RETAIN_ON_TURN,
     CONF_DEEPSEEK_CONFIG,
     CONF_GENERIC_CONFIG,
     CONF_LLAMACPP_CONFIG,
@@ -193,6 +209,21 @@ class LocalAiConfigFlow(ConfigFlow, domain=DOMAIN):
                             ): str,
                             vol.Optional(
                                 CONF_WEAVIATE_API_KEY,
+                                default="",
+                            ): str,
+                        }
+                    ),
+                    options={"collapsed": True},
+                ),
+                vol.Optional(CONF_HINDSIGHT_OPTIONS): section(
+                    schema=vol.Schema(
+                        schema={
+                            vol.Optional(
+                                CONF_HINDSIGHT_HOST,
+                                default="",
+                            ): str,
+                            vol.Optional(
+                                CONF_HINDSIGHT_API_KEY,
                                 default="",
                             ): str,
                         }
@@ -482,6 +513,62 @@ class ConversationFlowHandler(LocalAiSubentryFlowHandler):
                         }
                     ),
                     options=SectionConfig(collapsed=True),
+                ),
+            }
+        # Add Hindsight options, gated on hindsight_host being set
+        if entry.data.get(CONF_HINDSIGHT_OPTIONS, {}).get(CONF_HINDSIGHT_HOST):
+            schema = {
+                **schema,
+                vol.Optional(CONF_HINDSIGHT_OPTIONS): section(
+                    schema=vol.Schema(
+                        schema={
+                            vol.Optional(
+                                CONF_HINDSIGHT_ENABLED,
+                                default=True,
+                            ): bool,
+                            vol.Optional(
+                                CONF_HINDSIGHT_BANK_NAME,
+                                default=CONF_HINDSIGHT_DEFAULT_BANK_NAME,
+                            ): str,
+                            vol.Optional(
+                                CONF_HINDSIGHT_RETAIN_ON_TURN,
+                                default=CONF_HINDSIGHT_DEFAULT_RETAIN_ON_TURN,
+                            ): bool,
+                            vol.Optional(
+                                CONF_HINDSIGHT_RECALL_BUDGET,
+                                default=CONF_HINDSIGHT_DEFAULT_RECALL_BUDGET,
+                            ): SelectSelector(
+                                SelectSelectorConfig(
+                                    mode=SelectSelectorMode.DROPDOWN,
+                                    options=CONF_HINDSIGHT_BUDGETS,
+                                )
+                            ),
+                            vol.Optional(
+                                CONF_HINDSIGHT_MAX_TOKENS,
+                                default=CONF_HINDSIGHT_DEFAULT_MAX_TOKENS,
+                            ): NumberSelector(
+                                NumberSelectorConfig(
+                                    min=100,
+                                    max=8192,
+                                    step=100,
+                                    mode=NumberSelectorMode.BOX,
+                                )
+                            ),
+                            vol.Optional(
+                                CONF_HINDSIGHT_RECALL_TIMEOUT,
+                                default=CONF_HINDSIGHT_DEFAULT_RECALL_TIMEOUT,
+                            ): NumberSelector(
+                                NumberSelectorConfig(
+                                    min=100,
+                                    max=CONF_HINDSIGHT_RECALL_TIMEOUT_MAX,
+                                    step=100,
+                                    mode=NumberSelectorMode.BOX,
+                                    unit_of_measurement="ms",
+                                )
+                            ),
+                        }
+                    ),
+                    options=SectionConfig(collapsed=False),
                 ),
             }
 

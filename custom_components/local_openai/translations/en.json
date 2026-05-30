@@ -23,6 +23,18 @@
               "pass_session_id": "Used for conversation tracing in LiteLLM"
             }
           },
+          "hindsight_options": {
+            "name": "Hindsight memory",
+            "description": "Store and recall conversations using a Hindsight memory server",
+            "data": {
+              "hindsight_host": "Hindsight server address",
+              "hindsight_api_key": "API key"
+            },
+            "data_description": {
+              "hindsight_host": "Including protocol and port",
+              "hindsight_api_key": "Your API key, if authentication is required"
+            }
+          },
           "weaviate_options": {
             "name": "Weaviate configuration",
             "description": "Query a Weaviate vector database with user messages and augment the generation with semantically-similar results",
@@ -57,6 +69,17 @@
             },
             "data_description": {
               "pass_session_id": "Used for conversation tracing in LiteLLM"
+            }
+          },
+          "hindsight_options": {
+            "name": "Hindsight memory",
+            "data": {
+              "hindsight_host": "Hindsight server address",
+              "hindsight_api_key": "API key"
+            },
+            "data_description": {
+              "hindsight_host": "Including protocol and port",
+              "hindsight_api_key": "Your API key, if authentication is required"
             }
           },
           "weaviate_options": {
@@ -134,6 +157,25 @@
                 "weaviate_threshold": "Higher for stricter results",
                 "weaviate_hybrid_search_alpha": "Balance between 0 for pure keyword search, and 1 for pure vector similarity search"
               }
+            },
+            "hindsight_options": {
+              "name": "Hindsight memory",
+              "data": {
+                "hindsight_enabled": "Enable Hindsight memory",
+                "hindsight_bank_name": "Memory bank name",
+                "hindsight_retain_on_turn": "Retain conversations to memory",
+                "hindsight_recall_budget": "Recall budget",
+                "hindsight_max_tokens": "Max recall tokens",
+                "hindsight_recall_timeout": "Recall timeout"
+              },
+              "data_description": {
+                "hindsight_enabled": "Enable Hindsight memory for this agent",
+                "hindsight_bank_name": "Name of the Hindsight bank to use for this agent",
+                "hindsight_retain_on_turn": "Store conversation exchanges to memory after each turn",
+                "hindsight_recall_budget": "Controls how much context is recalled (low, mid, high)",
+                "hindsight_max_tokens": "Maximum tokens of recalled context",
+                "hindsight_recall_timeout": "Maximum time to wait for recall (milliseconds)"
+              }
             }
           }
         },
@@ -184,6 +226,25 @@
               "data_description": {
                 "weaviate_threshold": "Higher for stricter results",
                 "weaviate_hybrid_search_alpha": "Balance between 0 for pure keyword search, and 1 for pure vector similarity search"
+              }
+            },
+            "hindsight_options": {
+              "name": "Hindsight memory",
+              "data": {
+                "hindsight_enabled": "Enable Hindsight memory",
+                "hindsight_bank_name": "Memory bank name",
+                "hindsight_retain_on_turn": "Retain conversations to memory",
+                "hindsight_recall_budget": "Recall budget",
+                "hindsight_max_tokens": "Max recall tokens",
+                "hindsight_recall_timeout": "Recall timeout"
+              },
+              "data_description": {
+                "hindsight_enabled": "Enable Hindsight memory for this agent",
+                "hindsight_bank_name": "Name of the Hindsight bank to use for this agent",
+                "hindsight_retain_on_turn": "Store conversation exchanges to memory after each turn",
+                "hindsight_recall_budget": "Controls how much context is recalled (low, mid, high)",
+                "hindsight_max_tokens": "Maximum tokens of recalled context",
+                "hindsight_recall_timeout": "Maximum time to wait for recall (milliseconds)"
               }
             }
           }

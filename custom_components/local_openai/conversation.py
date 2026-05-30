@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Literal
 
 from homeassistant.components import conversation
@@ -15,8 +16,15 @@ from .const import (
     SERVER_TYPE_DEEPSEEK,
     SERVER_TYPE_GENERIC,
     SERVER_TYPE_LLAMACPP,
+    CONF_HINDSIGHT_DEFAULT_RETAIN_ON_TURN,
+    CONF_HINDSIGHT_ENABLED,
+    CONF_HINDSIGHT_OPTIONS,
+    CONF_HINDSIGHT_RETAIN_ON_TURN,
 )
 from .entity import LocalAiEntity
+from .hindsight import HindsightError
+
+_LOGGER = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigSubentry
@@ -108,5 +116,48 @@ class LocalAiConversationEntity(LocalAiEntity, conversation.ConversationEntity):
         await self._async_handle_chat_log(
             chat_log, user_input=user_input, parallel_tool_calls=parallel_tool_calls
         )
+        # Retain the conversation to Hindsight memory after the turn completes
+        if self.hindsight:
+            await self._async_retain_to_hindsight(user_input, chat_log)
 
         return conversation.async_get_result_from_chat_log(user_input, chat_log)
+
+    async def _async_retain_to_hindsight(
+        self,
+        user_input: conversation.ConversationInput,
+        chat_log: conversation.ChatLog,
+    ) -> None:
+        """Retain the conversation exchange to Hindsight memory."""
+        hindsight_opts = self.subentry.data.get(CONF_HINDSIGHT_OPTIONS, {})
+        retain_on_turn = hindsight_opts.get(
+            CONF_HINDSIGHT_RETAIN_ON_TURN, CONF_HINDSIGHT_DEFAULT_RETAIN_ON_TURN
+        )
+        if not retain_on_turn:
+            return
+
+        bank_id = self._get_hindsight_bank_id()
+
+        # Build conversation content from chat_log
+        parts = []
+        for content in chat_log.content:
+            if content.role in ("user", "assistant") and content.content:
+                role_label = content.role.capitalize()
+                parts.append(f"{role_label}: {content.content}")
+
+        if not parts:
+            return
+
+        conversation_text = "\n".join(parts)
+
+        try:
+            await self.hindsight.retain(
+                bank_id=bank_id,
+                content=conversation_text,
+                context=f"Home Assistant conversation with {self.subentry.title}",
+                document_id=user_input.conversation_id,
+                update_mode="append",
+            )
+        except HindsightError:
+            raise
+        except Exception as err:
+            _LOGGER.debug("Hindsight retain failed: %s", err)

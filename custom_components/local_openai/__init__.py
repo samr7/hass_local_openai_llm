@@ -135,6 +135,19 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         },
         func=upsert_data_in_weaviate,
     )
+    service.async_register_platform_entity_service(
+        hass=hass,
+        service_domain=DOMAIN,
+        service_name="retain_to_hindsight",
+        entity_domain=CONVERSATION_DOMAIN,
+        schema={
+            vol.Required("content"): str,
+            vol.Optional("context"): str,
+            vol.Optional("document_id"): str,
+            vol.Optional("update_mode"): str,
+        },
+        func=retain_to_hindsight,
+    )
     return True
 
 
@@ -144,4 +157,17 @@ async def upsert_data_in_weaviate(entity, service_call) -> None:  # noqa: ANN001
         query=service_call.data.get("query"),
         content=service_call.data.get("content"),
         identifier=service_call.data.get("identifier"),
+    )
+
+
+async def retain_to_hindsight(entity, service_call):
+    """Service action to retain content to Hindsight."""
+    if not entity.hindsight:
+        return
+    await entity.hindsight.retain(
+        bank_id=entity._get_hindsight_bank_id(),
+        content=service_call.data.get("content"),
+        context=service_call.data.get("context"),
+        document_id=service_call.data.get("document_id"),
+        update_mode=service_call.data.get("update_mode", "replace"),
     )

@@ -17,7 +17,8 @@
   "iot_class": "local_polling",
   "requirements": [
     "openai>=2.21.0",
-    "demoji>=1.1.0"
+    "demoji>=1.1.0",
+    "hindsight-client>=0.4.0"
   ],
   "version": "1.6.0"
 }

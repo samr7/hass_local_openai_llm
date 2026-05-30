@@ -33,3 +33,57 @@ add_to_weaviate:
       example: "Cat food location"
       selector:
         text:
+retain_to_hindsight:
+  name: Retain to Hindsight
+  description: >
+    Store content into the Hindsight memory bank connected to a Local AI Agent.
+    Content will be analyzed and facts extracted for future recall during conversations.
+  target:
+    entity:
+      integration: local_openai
+      domain: conversation
+  fields:
+    content:
+      name: Content
+      description: >
+        The raw text or conversation content to store. Hindsight will extract facts,
+        entities, and relationships from this content.
+      required: true
+      example: "The user prefers to receive meeting summaries via email"
+      selector:
+        text:
+          multiline: true
+    context:
+      name: Context
+      description: >
+        Describes the source or nature of this content (e.g., "user preference",
+        "support ticket", "standup notes"). Improves extraction quality.
+      required: false
+      example: "user preference"
+      selector:
+        text:
+    document_id:
+      name: Document ID
+      description: >
+        A stable identifier for this content. Retaining again with the same ID
+        will update the existing document. Use the same ID for evolving content
+        like a growing conversation thread.
+      required: false
+      example: "user-preferences"
+      selector:
+        text:
+    update_mode:
+      name: Update Mode
+      description: >
+        How to handle an existing document with the same ID. "replace" deletes
+        the old document and reprocesses (default). "append" concatenates new
+        content onto the existing document efficiently.
+      required: false
+      example: "replace"
+      selector:
+        select:
+          options:
+            - label: Replace
+              value: replace
+            - label: Append
+              value: append

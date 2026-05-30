@@ -5,4 +5,5 @@ voluptuous>=0.12.1,<1.0.0
 openai>=2.8.0
 demoji>=1.1.0
 webcolors>=24.8.0
+hindsight-client>=0.4.0
 pre-commit

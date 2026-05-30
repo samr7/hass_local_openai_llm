@@ -55,9 +55,24 @@ from .const import (
     CONF_WEAVIATE_MAX_RESULTS,
     CONF_WEAVIATE_OPTIONS,
     CONF_WEAVIATE_THRESHOLD,
+    CONF_HINDSIGHT_API_KEY,
+    CONF_HINDSIGHT_BANK_NAME,
+    CONF_HINDSIGHT_DEFAULT_BANK_NAME,
+    CONF_HINDSIGHT_DEFAULT_MAX_TOKENS,
+    CONF_HINDSIGHT_DEFAULT_RECALL_BUDGET,
+    CONF_HINDSIGHT_DEFAULT_RECALL_TIMEOUT,
+    CONF_HINDSIGHT_DEFAULT_RETAIN_ON_TURN,
+    CONF_HINDSIGHT_HOST,
+    CONF_HINDSIGHT_ENABLED,
+    CONF_HINDSIGHT_MAX_TOKENS,
+    CONF_HINDSIGHT_OPTIONS,
+    CONF_HINDSIGHT_RECALL_BUDGET,
+    CONF_HINDSIGHT_RECALL_TIMEOUT,
+    CONF_HINDSIGHT_RETAIN_ON_TURN,
     DOMAIN,
 )
 from .weaviate import WeaviateClient
+from .hindsight import HindsightClient, HindsightError
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
@@ -177,6 +192,63 @@ class LocalAiEntity(Entity):
             name=subentry.title,
             entry_type=dr.DeviceEntryType.SERVICE,
         )
+        # Hindsight client initialized lazily (hass is not set in __init__)
+        self._hindsight: HindsightClient | None = None
+    @property
+    def hindsight(self) -> HindsightClient | None:
+        """Lazily initialize the Hindsight client."""
+        if self._hindsight is None and self.hass is not None:
+            server_hindsight_opts = self.entry.data.get(CONF_HINDSIGHT_OPTIONS, {})
+            hindsight_host = server_hindsight_opts.get(CONF_HINDSIGHT_HOST)
+            if hindsight_host:
+                self._hindsight = HindsightClient(
+                    hass=self.hass,
+                    host=hindsight_host,
+                    api_key=server_hindsight_opts.get(CONF_HINDSIGHT_API_KEY),
+                )
+        return self._hindsight
+    def _get_hindsight_bank_id(self) -> str:
+        """Get the Hindsight bank ID for this entity."""
+        options = self.subentry.data
+        bank_name = options.get(CONF_HINDSIGHT_BANK_NAME, CONF_HINDSIGHT_DEFAULT_BANK_NAME)
+        if bank_name:
+            return bank_name
+        # Derive from entity subentry title
+        return f"hass_{self.subentry.title.lower().replace(' ', '_')}"
+
+    async def _async_recall_hindsight(
+        self,
+        query: str,
+        timeout_ms: int = 1000,
+    ) -> list[str]:
+        """Recall relevant memories from Hindsight."""
+        if not self.hindsight:
+            return []
+
+        options = self.subentry.data
+        hindsight_opts = options.get(CONF_HINDSIGHT_OPTIONS, {})
+        bank_id = self._get_hindsight_bank_id()
+        budget = hindsight_opts.get(
+            CONF_HINDSIGHT_RECALL_BUDGET, CONF_HINDSIGHT_DEFAULT_RECALL_BUDGET
+        )
+        max_tokens = int(hindsight_opts.get(
+            CONF_HINDSIGHT_MAX_TOKENS, CONF_HINDSIGHT_DEFAULT_MAX_TOKENS
+        ))
+
+        try:
+            await self.hindsight.ensure_bank(bank_id)
+            return await self.hindsight.recall(
+                bank_id=bank_id,
+                query=query,
+                budget=budget,
+                max_tokens=max_tokens,
+            )
+        except HindsightError:
+            raise
+        except Exception as err:
+            _LOGGER.warning("Hindsight recall failed: %s", err)
+            return []
+
 
     # noinspection PyMethodMayBeStatic
     def _get_extra_body_args(self, options: dict, server_options: dict) -> dict:
@@ -242,7 +314,7 @@ class LocalAiEntity(Entity):
         if role == "assistant":
             param = ChatCompletionAssistantMessageParam(
                 role="assistant",
-                content=content.content,
+                content=content.content or "",
             )
             if (
                 isinstance(content, conversation.AssistantContent)
@@ -451,6 +523,9 @@ class LocalAiEntity(Entity):
         parallel_tool_calls: bool = False,
     ) -> None:
         """Generate an answer for the chat log."""
+        import time
+        start = time.monotonic()
+        _LOGGER.debug("Inference started for '%s'", self.model)
         options = self.subentry.data
         server_options = self.entry.data.get(CONF_SERVER_OPTIONS, {})
         strip_emojis = options.get(CONF_STRIP_EMOJIS)
@@ -502,6 +577,7 @@ class LocalAiEntity(Entity):
         )
 
         if weaviate_host and user_input and user_input.text:
+            weaviate_start = time.monotonic()
             try:
                 client = WeaviateClient(
                     hass=self.hass,
@@ -526,7 +602,8 @@ class LocalAiEntity(Entity):
                     ),
                 )
 
-                _LOGGER.debug("Weaviate results: %s", results)
+                _LOGGER.debug("Weaviate hybrid search took %.1fms, returned %d results",
+                             (time.monotonic() - weaviate_start) * 1000, len(results))
 
                 result_content = [
                     f"Query: {result.get('query').strip()}\nContent: {result.get('content').strip()}"
@@ -539,6 +616,29 @@ class LocalAiEntity(Entity):
                     "An unexpected exception occurred while processing RAG"
                 )
 
+        # Retrieval Augmented Generation: Query Hindsight memory
+        if self.hindsight and user_input and user_input.text:
+            hindsight_opts = options.get(CONF_HINDSIGHT_OPTIONS, {})
+            hindsight_enabled = hindsight_opts.get(CONF_HINDSIGHT_ENABLED, True)
+            if hindsight_enabled:
+                hindsight_start = time.monotonic()
+                timeout_ms = hindsight_opts.get(
+                    CONF_HINDSIGHT_RECALL_TIMEOUT,
+                    CONF_HINDSIGHT_DEFAULT_RECALL_TIMEOUT,
+                )
+                try:
+                    hindsight_results = await self._async_recall_hindsight(
+                        user_input.text, timeout_ms=timeout_ms
+                    )
+                    elapsed = (time.monotonic() - hindsight_start) * 1000
+                    _LOGGER.debug("Hindsight recall took %.1fms, returned %d results", elapsed, len(hindsight_results))
+                    if hindsight_results:
+                        inject_content += [
+                            f"Memory: {result}" for result in hindsight_results
+                        ]
+                except Exception as err:
+                    elapsed = (time.monotonic() - hindsight_start) * 1000
+                    _LOGGER.warning("Hindsight RAG failed (%.1fms): %s", elapsed, err)
         # Inject any pending content into the current user message
         # We prepend to the last message to avoid creating consecutive user messages
         # which would violate chat template role alternation requirements
@@ -617,6 +717,7 @@ class LocalAiEntity(Entity):
         client = self.entry.runtime_data
 
         for _iteration in range(MAX_TOOL_ITERATIONS):
+            api_start = time.monotonic()
             try:
                 result_stream = await client.chat.completions.create(
                     **model_args, stream=True
@@ -626,6 +727,9 @@ class LocalAiEntity(Entity):
                 msg = "Error talking to API"
                 raise HomeAssistantError(msg) from err
 
+            api_elapsed = (time.monotonic() - api_start) * 1000
+            _LOGGER.debug("LLM API call took %.1fms (iteration %d)", api_elapsed, _iteration + 1)
+            stream_start = time.monotonic()
             try:
                 model_args["messages"].extend(
                     [
@@ -639,6 +743,7 @@ class LocalAiEntity(Entity):
                         if (msg := await self._convert_content_to_chat_message(content))
                     ]
                 )
+                _LOGGER.debug("Stream processing took %.1fms", (time.monotonic() - stream_start) * 1000)
             except Exception as err:
                 _LOGGER.exception("Error handling API response")
                 msg = "Error handling API response"
@@ -646,6 +751,7 @@ class LocalAiEntity(Entity):
 
             if not chat_log.unresponded_tool_results:
                 break
+            _LOGGER.debug("Inference took %.1fms total", (time.monotonic() - start) * 1000)
 
     @staticmethod
     def _trim_history(messages: list, max_messages: int) -> list:
